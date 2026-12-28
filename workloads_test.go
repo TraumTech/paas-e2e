@@ -1,7 +1,8 @@
+//go:build cluster
+
 package e2e
 
 import (
-	"net/url"
 	"testing"
 )
 
@@ -10,68 +11,62 @@ import (
 func TestClustersConnected(t *testing.T) {
 	for _, cluster := range listClusters(t) {
 		t.Run(cluster.Name, func(t *testing.T) {
-			if cluster.Endpoint == "" && !cluster.Shared {
-				t.Errorf("у кластера нет адреса: %+v", cluster)
+			if !cluster.Connected() {
+				t.Fatalf("платформа не имеет связи с кластером %s (последний контакт %s)",
+					cluster.Name, age(cluster.LastContactAt.Time))
 			}
-			if !cluster.Connected {
-				t.Fatalf("платформа не имеет связи с кластером (окружение %s, последний контакт %s)",
-					cluster.Environment, age(cluster.LastContactAt))
-			}
-			t.Logf("окружение %s, последний контакт %s", cluster.Environment, age(cluster.LastContactAt))
+			t.Logf("кластер %s, последний контакт %s", cluster.Name, age(cluster.LastContactAt.Time))
 		})
 	}
 }
 
 // Состояние выкаченного сервиса глазами платформы: если процесс выкачен, но
-// готовых реплик нет — прод лежит, даже когда API платформы бодр.
+// готовых реплик нет — сервис лежит, даже когда API платформы бодр.
 func TestDeployedWorkloadsHealthy(t *testing.T) {
 	services := listServices(t)
 	deployed := 0
 
-	for _, environment := range environments(t) {
-		for _, service := range services {
-			var status WorkloadStatus
-			path := "/organizations/current/environments/" + url.PathEscape(environment) +
-				"/services/" + service.ID + "/status"
-			if err := platform.Get(testContext(t), path, &status); err != nil {
-				t.Run(environment+"/"+service.Name, func(t *testing.T) {
-					fail(t, "состояние сервиса "+service.Name+" в окружении "+environment, err)
-				})
-				continue
-			}
-			if !status.Deployed {
-				continue
-			}
-			deployed++
-
-			t.Run(environment+"/"+service.Name, func(t *testing.T) {
-				for _, process := range status.Processes {
-					if process.ReadyReplicas < 1 {
-						t.Errorf("процесс %s: готовых реплик %d из %d желаемых",
-							process.Name, process.ReadyReplicas, process.DesiredReplicas)
-					}
-					// Завершённые экземпляры — след вытеснений с прерываемых узлов,
-					// платформа отдаёт их вместе с живыми; здоровье определяют живые.
-					finished := 0
-					for _, pod := range process.Pods {
-						if pod.Phase == "Succeeded" || pod.Phase == "Failed" {
-							finished++
-							continue
-						}
-						if !pod.Ready {
-							t.Errorf("процесс %s, экземпляр %s: не готов (%s, %s %s)",
-								process.Name, pod.Name, pod.Phase, pod.Reason, pod.Message)
-						}
-					}
-					t.Logf("процесс %s: готово %d из %d, завершённых экземпляров %d",
-						process.Name, process.ReadyReplicas, process.DesiredReplicas, finished)
-				}
+	for _, service := range services {
+		var status WorkloadStatus
+		path := "/services/" + service.ID + "/status"
+		if err := platform.Get(testContext(t), path, &status); err != nil {
+			t.Run(service.Name, func(t *testing.T) {
+				fail(t, "состояние сервиса "+service.Name, err)
 			})
+			continue
 		}
+		if !status.Deployed {
+			continue
+		}
+		deployed++
+
+		t.Run(service.Name, func(t *testing.T) {
+			for _, process := range status.Processes {
+				if process.ReadyReplicas < 1 {
+					t.Errorf("процесс %s: готовых реплик %d из %d желаемых",
+						process.Name, process.ReadyReplicas, process.DesiredReplicas)
+				}
+				// Завершённые экземпляры — след вытеснений с прерываемых узлов,
+				// платформа отдаёт их вместе с живыми; здоровье определяют живые.
+				finished := 0
+				for _, pod := range process.Pods {
+					if pod.Phase == "Succeeded" || pod.Phase == "Failed" {
+						finished++
+						continue
+					}
+					if !pod.Ready {
+						t.Errorf("процесс %s, экземпляр %s: не готов (%s, %s %s)",
+							process.Name, pod.Name, pod.Phase, pod.Reason, pod.Message)
+					}
+				}
+				t.Logf("процесс %s: готово %d из %d, завершённых экземпляров %d",
+					process.Name, process.ReadyReplicas, process.DesiredReplicas, finished)
+			}
+		})
 	}
 
 	if deployed == 0 {
-		t.Fatal("ни один сервис не значится выкаченным ни в одном окружении")
+		t.Fatal("ни один сервис не значится выкаченным")
 	}
 }
 
@@ -80,7 +75,7 @@ func TestDeployedWorkloadsHealthy(t *testing.T) {
 // мы проверяем достижимость входа, а не поведение чужого сервиса.
 func TestDeclaredHostsReachable(t *testing.T) {
 	var routes RouteList
-	if err := platform.Get(testContext(t), "/organizations/current/service-routes", &routes); err != nil {
+	if err := platform.Get(testContext(t), "/v2/organizations/current/service-routes", &routes); err != nil {
 		fail(t, "маршруты сервисов", err)
 	}
 
@@ -96,7 +91,7 @@ func TestDeclaredHostsReachable(t *testing.T) {
 			if err != nil {
 				fail(t, "хост "+route.Host, err)
 			}
-			t.Logf("сервис %s (%s), ответ %d", route.ServiceName, route.Environment, status)
+			t.Logf("сервис %s, ответ %d", route.ServiceName, status)
 		})
 	}
 
@@ -108,27 +103,11 @@ func TestDeclaredHostsReachable(t *testing.T) {
 func listClusters(t *testing.T) []Cluster {
 	t.Helper()
 	var list ClusterList
-	if err := platform.Get(testContext(t), "/organizations/current/clusters", &list); err != nil {
+	if err := platform.Get(testContext(t), "/v2/organizations/current/clusters", &list); err != nil {
 		fail(t, "перечень кластеров", err)
 	}
 	if len(list.Clusters) == 0 {
-		t.Fatal("к организации не подключено ни одного кластера")
+		t.Fatal("платформа не отдала ни одного кластера")
 	}
 	return list.Clusters
-}
-
-// Проверяем те окружения, в которых у организации есть кластер: остальные
-// пусты по определению.
-func environments(t *testing.T) []string {
-	t.Helper()
-	seen := map[string]bool{}
-	var result []string
-	for _, cluster := range listClusters(t) {
-		if cluster.Environment == "" || seen[cluster.Environment] {
-			continue
-		}
-		seen[cluster.Environment] = true
-		result = append(result, cluster.Environment)
-	}
-	return result
 }

@@ -9,8 +9,8 @@ import (
 )
 
 // Кластер поднят заново, но предъявляет вчерашние корневой сертификат и токен.
-// Это и есть трюк, на котором держится вся схема: подключение кластера на
-// платформе заводится один раз и переживает пересоздание. Разъехалось —
+// Это и есть трюк, на котором держится вся схема: запись кластера платформы
+// заводится один раз и переживает пересоздание. Разъехалось —
 // дальше проверять нечего, платформа в такой кластер не войдёт.
 func TestClusterAnswersWithPinnedCredentials(t *testing.T) {
 	kube := adminAccess(t)
@@ -43,7 +43,7 @@ func TestPlatformAccessGrantedAsDeclared(t *testing.T) {
 	switch status {
 	case http.StatusOK:
 	case http.StatusUnauthorized:
-		t.Fatal("кластер не принял токен платформы — подключение на платформе разъехалось с кластером")
+		t.Fatal("кластер не принял токен платформы — запись кластера на платформе разъехалась с кластером")
 	case http.StatusForbidden:
 		t.Fatal("кластер не дал платформе перечень namespace'ов: выданные права уже́ объявленных")
 	default:
@@ -93,26 +93,26 @@ func TestClusterReadyForDeployments(t *testing.T) {
 }
 
 // Платформа по-прежнему числит этот кластер своим и подключённым: запись
-// заводится один раз, а кластер под ней меняется каждый прогон.
+// кластера платформы заводится один раз, а сам кластер меняется каждый прогон.
 func TestPlatformStillHoldsClusterConnection(t *testing.T) {
 	ensurePreconditions(t)
 	name := envOr("E2E_CLUSTER_NAME", "paas-e2e")
 
 	var list ClusterList
-	if err := platform.Get(testContext(t), "/organizations/current/clusters", &list); err != nil {
+	if err := platform.Get(testContext(t), "/v2/organizations/current/clusters", &list); err != nil {
 		fail(t, "перечень кластеров", err)
 	}
 	for _, cluster := range list.Clusters {
 		if cluster.Name != name {
 			continue
 		}
-		if !cluster.Connected {
-			t.Fatalf("платформа числит кластер %s неподключённым (последний контакт %s)", name, age(cluster.LastContactAt))
+		if !cluster.Connected() {
+			t.Fatalf("платформа числит кластер %s неподключённым (последний контакт %s)", name, age(cluster.LastContactAt.Time))
 		}
-		t.Logf("окружение %s, последний контакт %s", cluster.Environment, age(cluster.LastContactAt))
+		t.Logf("кластер %s, последний контакт %s", cluster.Name, age(cluster.LastContactAt.Time))
 		return
 	}
-	t.Fatalf("кластера %s нет в перечне организации — подключение не заведено или удалено", name)
+	t.Fatalf("кластера %s нет среди кластеров платформы — его не завёл оператор или он удалён", name)
 }
 
 func adminAccess(t *testing.T) *Kube {

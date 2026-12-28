@@ -2,8 +2,35 @@ package e2e
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
+
+// Timestamp читает время из ответа API: protojson отдаёт пустую строку у
+// незаполненного поля, а обычный time.Time на ней спотыкается.
+type Timestamp struct{ time.Time }
+
+func (t *Timestamp) UnmarshalJSON(data []byte) error {
+	raw := strings.TrimSpace(string(data))
+	if raw == "" || raw == "null" {
+		t.Time = time.Time{}
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	if s == "" {
+		t.Time = time.Time{}
+		return nil
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return err
+	}
+	t.Time = parsed
+	return nil
+}
 
 type Organization struct {
 	ID   string `json:"id"`
@@ -34,8 +61,13 @@ type Version struct {
 	Image          string    `json:"image"`
 	Branch         string    `json:"branch"`
 	CommitRevision string    `json:"commit_revision"`
-	Environment    string    `json:"environment"`
 	CreatedAt      time.Time `json:"created_at"`
+}
+
+// VersionPage — страница версий сервиса с курсором на следующую.
+type VersionPage struct {
+	Versions   []Version `json:"versions"`
+	NextCursor string    `json:"next_cursor,omitempty"`
 }
 
 type ProtocolRef struct {
@@ -64,13 +96,13 @@ type Cluster struct {
 	ID            string    `json:"id"`
 	Name          string    `json:"name"`
 	Kind          string    `json:"kind"`
-	Environment   string    `json:"environment"`
-	Endpoint      string    `json:"endpoint"`
-	Connected     bool      `json:"connected"`
-	LastContactAt time.Time `json:"last_contact_at"`
-	// Shared — общий кластер платформы (TRA-489): адрес его организации не отдаётся.
-	Shared bool `json:"shared"`
+	Topology      string    `json:"topology"`
+	LastContactAt Timestamp `json:"last_contact_at"`
+	CreatedAt     Timestamp `json:"created_at"`
 }
+
+// Connected — связь с кластером подтверждалась хотя бы раз.
+func (c Cluster) Connected() bool { return !c.LastContactAt.IsZero() }
 
 type ClusterList struct {
 	Clusters []Cluster `json:"clusters"`
@@ -110,7 +142,6 @@ type DeclaredRoute struct {
 	Prefix      string `json:"prefix"`
 	ServiceName string `json:"service_name"`
 	ProcessName string `json:"process_name"`
-	Environment string `json:"environment"`
 }
 
 type RouteList struct {
@@ -144,7 +175,6 @@ type BuildList struct {
 }
 
 type Deployment struct {
-	Environment string `json:"environment"`
 	ClusterName string `json:"cluster_name"`
 	Namespace   string `json:"namespace"`
 }
@@ -173,15 +203,10 @@ type RegistryCredentialList struct {
 	Credentials []RegistryCredential `json:"credentials"`
 }
 
-type ZoneHost struct {
-	Environment string `json:"environment"`
-	BaseHost    string `json:"base_host"`
-}
-
 type DomainZone struct {
-	Slug  string     `json:"slug"`
-	Name  string     `json:"name"`
-	Hosts []ZoneHost `json:"hosts"`
+	Slug     string `json:"slug"`
+	Name     string `json:"name"`
+	BaseHost string `json:"base_host"`
 }
 
 type DomainZoneList struct {

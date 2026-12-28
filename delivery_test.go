@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -27,8 +26,7 @@ const disposablePrefix = "e2e-"
 // кластер прогона, который вместе со всем содержимым сносится в конце.
 func TestFullDeliveryPath(t *testing.T) {
 	ensurePreconditions(t)
-	environment := envOr("E2E_ENVIRONMENT", "dev")
-	refuseUnlessRunCluster(t, environment)
+	refuseUnlessRunCluster(t)
 	sweepLeftovers(t)
 
 	name := disposablePrefix + time.Now().UTC().Format("20060102-150405")
@@ -69,15 +67,14 @@ func TestFullDeliveryPath(t *testing.T) {
 
 	var deployment Deployment
 	err = platform.Post(contextFor(t, 3*time.Minute),
-		"/organizations/current/environments/"+url.PathEscape(environment)+"/deployments",
-		map[string]string{"service_id": service.ID, "build_id": build.ID}, &deployment)
+		"/services/"+service.ID+"/deployments",
+		map[string]string{"build_id": build.ID}, &deployment)
 	if err != nil {
-		fail(t, "выкатка сборки в окружение "+environment, err)
+		fail(t, "выкатка сборки", err)
 	}
 	t.Logf("выкачено в кластер %s, namespace %s", deployment.ClusterName, deployment.Namespace)
 
-	statusPath := "/organizations/current/environments/" + url.PathEscape(environment) +
-		"/services/" + service.ID + "/status"
+	statusPath := "/services/" + service.ID + "/status"
 	var status WorkloadStatus
 	waitUntil(t, "готовность процесса в кластере", 6*time.Minute, func() (bool, error) {
 		if err := platform.Get(testContext(t), statusPath, &status); err != nil {
@@ -97,21 +94,21 @@ func TestFullDeliveryPath(t *testing.T) {
 		t.Logf("процесс %s: образ %s, готово %d из %d", process.Name, process.Image, process.ReadyReplicas, process.DesiredReplicas)
 	}
 
-	// Выкатка сборки заводит версию в окружении сама (DEP-19) — это след, по
-	// которому неразрушающий набор судит о линии доставки.
-	var versions []Version
-	if err := platform.Get(testContext(t), "/services/"+service.ID+"/versions", &versions); err != nil {
+	// Выкатка сборки заводит версию сама (DEP-19) — это след, по которому
+	// неразрушающий набор судит о линии доставки.
+	page, err := platform.VersionsPage(testContext(t), service.ID, "")
+	if err != nil {
 		fail(t, "версии сервиса после выкатки", err)
 	}
 	found := false
-	for _, version := range versions {
-		if version.Environment == environment && version.CommitRevision == build.CommitRevision {
+	for _, version := range page.Versions {
+		if version.CommitRevision == build.CommitRevision {
 			found = true
-			t.Logf("версия %d заведена выкаткой в %s", version.Number, environment)
+			t.Logf("версия %d заведена выкаткой", version.Number)
 		}
 	}
 	if !found {
-		t.Fatalf("выкатка не оставила версии в окружении %s: %+v", environment, versions)
+		t.Fatalf("выкатка не оставила версии ревизии %s: %+v", build.CommitRevision, page.Versions)
 	}
 }
 
@@ -129,22 +126,34 @@ func anyProduct(t *testing.T) Product {
 	return list.Products[0]
 }
 
-// Кластер окружения обязан быть кластером прогона: иначе болванка уедет в
-// чей-то настоящий кластер, а снять выкатку платформа не умеет.
-func refuseUnlessRunCluster(t *testing.T, environment string) {
+// Организация размещается в старейшем кластере платформы автоматически.
+// Кластер прогона обязан быть этим кластером: иначе болванка уедет в чужой
+// кластер, а снять выкатку платформа не умеет.
+func refuseUnlessRunCluster(t *testing.T) {
 	t.Helper()
 	expected := envOr("E2E_CLUSTER_NAME", "paas-e2e")
-	for _, cluster := range listClusters(t) {
-		if cluster.Environment != environment {
-			continue
+	clusters := listClusters(t)
+	found := false
+	for _, cluster := range clusters {
+		if cluster.Name == expected {
+			found = true
+			break
 		}
-		if cluster.Name != expected {
-			t.Fatalf("окружение %s обслуживает кластер %s, а не кластер прогона %s — выкатывать туда нельзя",
-				environment, cluster.Name, expected)
-		}
-		return
 	}
-	t.Fatalf("окружению %s не назначен кластер — выкатывать некуда", environment)
+	if !found {
+		t.Fatalf("кластера прогона %s нет среди кластеров платформы — выкатывать некуда", expected)
+	}
+	oldest := clusters[0]
+	for _, cluster := range clusters[1:] {
+		if !cluster.CreatedAt.IsZero() && !oldest.CreatedAt.IsZero() &&
+			cluster.CreatedAt.Time.Before(oldest.CreatedAt.Time) {
+			oldest = cluster
+		}
+	}
+	if oldest.Name != expected {
+		t.Fatalf("организация размещается в старейшем кластере %s, а не в кластере прогона %s — выкатывать туда нельзя",
+			oldest.Name, expected)
+	}
 }
 
 // Следы прошлого прогона, упавшего до уборки: одноразовые сервисы по префиксу.

@@ -24,7 +24,6 @@ func main() {
 	}
 	flags := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
 	service := flags.String("service", "", "идентификатор сервиса")
-	environment := flags.String("environment", "prod", "окружение")
 	build := flags.String("build", "", "сборка (deploy)")
 	revision := flags.String("revision", "", "ревизия коммита сборки (deploy)")
 	version := flags.String("version", "", "версия, на которую откатываемся (rollback)")
@@ -35,7 +34,7 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	d := deployer{platform: e2e.New(cfg), service: *service, environment: *environment, timeout: *timeout}
+	d := deployer{platform: e2e.New(cfg), service: *service, timeout: *timeout}
 	if d.service == "" {
 		fatal(errors.New("не задан -service"))
 	}
@@ -73,20 +72,19 @@ func main() {
 }
 
 type deployer struct {
-	platform    *e2e.Client
-	service     string
-	environment string
-	timeout     time.Duration
+	platform *e2e.Client
+	service  string
+	timeout  time.Duration
 }
 
 func (d deployer) status(ctx context.Context) (e2e.WorkloadStatus, error) {
 	var status e2e.WorkloadStatus
-	path := "/organizations/current/environments/" + url.PathEscape(d.environment) + "/services/" + d.service + "/status"
+	path := "/services/" + url.PathEscape(d.service) + "/status"
 	err := d.platform.Get(ctx, path, &status)
 	return status, err
 }
 
-// runningVersion — версия окружения, чей образ сейчас работает: тег образа
+// runningVersion — версия сервиса, чей образ сейчас работает: тег образа
 // сборки — ревизия коммита. Пусто, если сервис ещё не выкачен.
 func (d deployer) runningVersion() (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -101,18 +99,26 @@ func (d deployer) runningVersion() (string, error) {
 	image := status.Processes[0].Image
 	revision := image[strings.LastIndex(image, ":")+1:]
 
-	var versions []e2e.Version
-	if err := d.platform.Get(ctx, "/services/"+d.service+"/versions", &versions); err != nil {
-		return "", err
-	}
 	var found *e2e.Version
-	for i, v := range versions {
-		if v.Environment == d.environment && v.CommitRevision == revision && (found == nil || v.Number > found.Number) {
-			found = &versions[i]
+	cursor := ""
+	for {
+		page, err := d.platform.VersionsPage(ctx, d.service, cursor)
+		if err != nil {
+			return "", err
 		}
+		for i := range page.Versions {
+			v := &page.Versions[i]
+			if v.CommitRevision == revision && (found == nil || v.Number > found.Number) {
+				found = v
+			}
+		}
+		if found != nil || page.NextCursor == "" {
+			break
+		}
+		cursor = page.NextCursor
 	}
 	if found == nil {
-		return "", fmt.Errorf("в окружении %s нет версии ревизии %s (образ %s)", d.environment, revision, image)
+		return "", fmt.Errorf("у сервиса нет версии ревизии %s (образ %s)", revision, image)
 	}
 	fmt.Fprintf(os.Stderr, "работает версия %d (%s)\n", found.Number, revision)
 	return found.ID, nil
@@ -121,8 +127,7 @@ func (d deployer) runningVersion() (string, error) {
 func (d deployer) deploy(body map[string]string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	body["service_id"] = d.service
-	path := "/organizations/current/environments/" + url.PathEscape(d.environment) + "/deployments"
+	path := "/services/" + url.PathEscape(d.service) + "/deployments"
 	if err := d.platform.Post(ctx, path, body, nil); err != nil {
 		return fmt.Errorf("выкатка: %w", err)
 	}

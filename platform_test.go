@@ -47,7 +47,7 @@ func TestRequestWithoutTokenRefused(t *testing.T) {
 
 func TestOrganizationVisible(t *testing.T) {
 	var org Organization
-	if err := platform.Get(testContext(t), "/organizations/current", &org); err != nil {
+	if err := platform.Get(testContext(t), "/v2/organizations/current", &org); err != nil {
 		fail(t, "организация владельца токена", err)
 	}
 	if org.ID == "" || org.Name == "" {
@@ -90,29 +90,29 @@ func TestServiceVersionsReadable(t *testing.T) {
 
 	for _, service := range services {
 		t.Run(service.Name, func(t *testing.T) {
-			var versions []Version
-			if err := platform.Get(testContext(t), "/services/"+service.ID+"/versions", &versions); err != nil {
+			page, err := platform.VersionsPage(testContext(t), service.ID, "")
+			if err != nil {
 				fail(t, "версии сервиса "+service.Name, err)
 			}
-			if len(versions) == 0 {
+			if len(page.Versions) == 0 {
 				t.Skip("версий пока нет")
 			}
 			withVersions++
 			// Образ у версии платформенной выкатки живёт в сборке (DEP-19) и в
 			// публичный контракт версии не входит — след линии доставки здесь
 			// номер и ревизия коммита.
-			for _, version := range versions {
+			for _, version := range page.Versions {
 				if version.Number <= 0 || version.CommitRevision == "" {
 					t.Errorf("версия пришла неполной: %+v", version)
 				}
 			}
-			latest := versions[0]
-			for _, version := range versions {
+			latest := page.Versions[0]
+			for _, version := range page.Versions {
 				if version.Number > latest.Number {
 					latest = version
 				}
 			}
-			t.Logf("последняя версия %d (%s, %s)", latest.Number, latest.Environment, age(latest.CreatedAt))
+			t.Logf("последняя версия %d (%s, %s)", latest.Number, latest.CommitRevision, age(latest.CreatedAt))
 		})
 	}
 

@@ -1,35 +1,45 @@
-// Команда rbac превращает объявленные платформой требуемые права в роль
-// кластера прогона: спрашивает платформу от лица песочницы и печатает
-// манифесты, которые cluster-up.sh кладёт в cloud-init машины.
+// Команда rbac печатает роль кластера прогона с теми же правами, что
+// платформа получает в кластерах stapel-infra (clusters/*/manifests/platform-*).
+// Манифесты cluster-up.sh кладёт в cloud-init машины.
 //
 // Роль выдаётся пользователю paas-platform — под этим именем платформа
 // предъявляется API-серверу эфемерного кластера (token-auth-file).
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
-	"time"
-
-	e2e "github.com/TraumTech/paas-e2e"
 )
 
 const subject = "paas-platform"
-
-type requiredAccess struct {
-	Rules []struct {
-		APIGroups []string `json:"api_groups"`
-		Resources []string `json:"resources"`
-		Verbs     []string `json:"verbs"`
-	} `json:"rules"`
-}
 
 type rule struct {
 	APIGroups []string `json:"apiGroups"`
 	Resources []string `json:"resources"`
 	Verbs     []string `json:"verbs"`
+}
+
+var (
+	readOnly = []string{"get", "list", "watch"}
+	manage   = []string{"get", "list", "watch", "create", "update", "patch", "delete"}
+)
+
+// Права повторяют кластер платформы: без них выкатка и СУБД вроде бы
+// проходят проверку, но падают глубже.
+func rules() []rule {
+	return []rule{
+		{APIGroups: []string{""}, Resources: []string{"namespaces"}, Verbs: []string{"get", "list", "create", "delete"}},
+		{APIGroups: []string{"apps"}, Resources: []string{"deployments"}, Verbs: manage},
+		{APIGroups: []string{""}, Resources: []string{"services", "secrets", "configmaps", "serviceaccounts"}, Verbs: manage},
+		{APIGroups: []string{"networking.k8s.io"}, Resources: []string{"ingresses"}, Verbs: manage},
+		{APIGroups: []string{"gateway.networking.k8s.io"}, Resources: []string{"listenersets", "httproutes"}, Verbs: manage},
+		{APIGroups: []string{"cert-manager.io"}, Resources: []string{"certificates"}, Verbs: manage},
+		{APIGroups: []string{""}, Resources: []string{"pods", "events"}, Verbs: readOnly},
+		{APIGroups: []string{""}, Resources: []string{"pods/log"}, Verbs: []string{"get"}},
+		{APIGroups: []string{"postgresql.cnpg.io"}, Resources: []string{"clusters", "databases", "scheduledbackups"}, Verbs: manage},
+		{APIGroups: []string{"networking.k8s.io"}, Resources: []string{"networkpolicies"}, Verbs: manage},
+	}
 }
 
 func main() {
@@ -40,37 +50,12 @@ func main() {
 }
 
 func run() error {
-	cfg, err := e2e.ConfigFromEnv()
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	var declared requiredAccess
-	if err := e2e.New(cfg).Get(ctx, "/organizations/current/clusters/required-access", &declared); err != nil {
-		return fmt.Errorf("требуемые платформой права: %w", err)
-	}
-	if len(declared.Rules) == 0 {
-		return fmt.Errorf("платформа не объявила требуемых прав")
-	}
-
-	rules := make([]rule, 0, len(declared.Rules))
-	for _, r := range declared.Rules {
-		groups := r.APIGroups
-		if len(groups) == 0 {
-			// Пустая группа в объявлении — основная группа API.
-			groups = []string{""}
-		}
-		rules = append(rules, rule{APIGroups: groups, Resources: r.Resources, Verbs: r.Verbs})
-	}
-
 	meta := map[string]string{"name": subject}
 	role := map[string]any{
 		"apiVersion": "rbac.authorization.k8s.io/v1",
 		"kind":       "ClusterRole",
 		"metadata":   meta,
-		"rules":      rules,
+		"rules":      rules(),
 	}
 	binding := map[string]any{
 		"apiVersion": "rbac.authorization.k8s.io/v1",

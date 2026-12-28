@@ -3,7 +3,6 @@
 package e2e
 
 import (
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/url"
@@ -50,7 +49,6 @@ func ensurePreconditions(t *testing.T) {
 }
 
 func preconditions() []precondition {
-	environment := envOr("E2E_ENVIRONMENT", "dev")
 	clusterName := envOr("E2E_CLUSTER_NAME", "paas-e2e")
 	zoneSlug := envOr("E2E_ZONE_SLUG", "e2e")
 	host := clusterHost()
@@ -125,46 +123,18 @@ func preconditions() []precondition {
 			return "", errors.New("креденшела ghcr.io нет и не заданы E2E_GHCR_USER/E2E_GHCR_TOKEN")
 		}},
 
-		{"подключение кластера прогона", func() (string, error) {
-			// Кластер каждый раз новый, реквизиты те же: запись заводится однажды и
-			// переживает пересоздание — отзывать подключения платформа не умеет.
+		{"кластер прогона " + clusterName, func() (string, error) {
+			// Кластеры платформы заводит оператор (paas-workloads add-cluster),
+			// организация размещается в старейшем из них автоматически.
 			if c := findCluster(clusterName); c != nil {
-				return "есть (" + age(c.LastContactAt) + ")", nil
+				return "есть (" + age(c.LastContactAt.Time) + ")", nil
 			}
-			ca, err := base64.StdEncoding.DecodeString(os.Getenv("E2E_CA_CRT"))
-			if err != nil || len(ca) == 0 || os.Getenv("E2E_PLATFORM_TOKEN") == "" {
-				return "", errors.New("подключения нет, а реквизиты E2E_CA_CRT/E2E_PLATFORM_TOKEN не заданы")
-			}
-			body := map[string]string{
-				"name": clusterName, "topology": "zonal",
-				"endpoint":       "https://" + host + ":6443",
-				"ca_certificate": string(ca),
-				"token":          os.Getenv("E2E_PLATFORM_TOKEN"),
-			}
-			if err := platform.Post(background(), "/organizations/current/clusters", body, nil); err != nil {
-				return "", err
-			}
-			return "подключён", nil
-		}},
-
-		{"кластер обслуживает окружение " + environment, func() (string, error) {
-			c := findCluster(clusterName)
-			if c == nil {
-				return "", errors.New("кластера нет в перечне организации")
-			}
-			if c.Environment == environment {
-				return "да", nil
-			}
-			body := map[string]string{"cluster_id": c.ID}
-			if err := platform.Put(background(), "/organizations/current/environments/"+url.PathEscape(environment)+"/cluster", body, nil); err != nil {
-				return "", err
-			}
-			return "назначен", nil
+			return "", fmt.Errorf("кластера %s нет среди кластеров платформы: его заводит оператор командой paas-workloads add-cluster", clusterName)
 		}},
 
 		{"доменная зона " + zoneSlug + " с базовым хостом " + host, func() (string, error) {
 			var list DomainZoneList
-			if err := platform.Get(background(), "/organizations/current/domain-zones", &list); err != nil {
+			if err := platform.Get(background(), "/v2/organizations/current/domain-zones", &list); err != nil {
 				return "", err
 			}
 			var zone *DomainZone
@@ -175,17 +145,15 @@ func preconditions() []precondition {
 			}
 			if zone == nil {
 				body := map[string]string{"slug": zoneSlug, "name": "Кластер прогона"}
-				if err := platform.Post(background(), "/organizations/current/domain-zones", body, nil); err != nil {
+				if err := platform.Post(background(), "/v2/organizations/current/domain-zones", body, nil); err != nil {
 					return "", err
 				}
 				zone = &DomainZone{Slug: zoneSlug}
 			}
-			for _, h := range zone.Hosts {
-				if h.Environment == environment && h.BaseHost == host {
-					return "есть", nil
-				}
+			if zone.BaseHost == host {
+				return "есть", nil
 			}
-			path := "/organizations/current/domain-zones/" + url.PathEscape(zoneSlug) + "/hosts/" + url.PathEscape(environment)
+			path := "/v2/organizations/current/domain-zones/" + url.PathEscape(zoneSlug) + "/host"
 			if err := platform.Put(background(), path, map[string]string{"base_host": host}, nil); err != nil {
 				return "", err
 			}
@@ -196,7 +164,7 @@ func preconditions() []precondition {
 
 func findCluster(name string) *Cluster {
 	var list ClusterList
-	if err := platform.Get(background(), "/organizations/current/clusters", &list); err != nil {
+	if err := platform.Get(background(), "/v2/organizations/current/clusters", &list); err != nil {
 		return nil
 	}
 	for i := range list.Clusters {

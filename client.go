@@ -234,6 +234,19 @@ func (c *Client) Get(ctx context.Context, path string, out any) error {
 	return c.do(ctx, http.MethodGet, c.cfg.APIURL+path, true, nil, out)
 }
 
+// VersionsPage читает страницу версий сервиса; cursor пуст — первая страница.
+func (c *Client) VersionsPage(ctx context.Context, serviceID, cursor string) (VersionPage, error) {
+	path := "/services/" + url.PathEscape(serviceID) + "/versions:paged"
+	if cursor != "" {
+		path += "?cursor=" + url.QueryEscape(cursor)
+	}
+	var page VersionPage
+	if err := c.Get(ctx, path, &page); err != nil {
+		return VersionPage{}, err
+	}
+	return page, nil
+}
+
 // Post отправляет тело в API от имени владельца токена. Используется только
 // для неизменяющих ручек-отчётов (сверка совместимости).
 func (c *Client) Post(ctx context.Context, path string, body, out any) error {

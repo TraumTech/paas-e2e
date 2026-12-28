@@ -16,9 +16,6 @@ on:
         description: 'ревизия коммита сборки — тег образа'
         type: string
         required: true
-      environment:
-        type: string
-        default: prod
       organization_id:
         type: string
         default: ''
@@ -32,7 +29,7 @@ jobs:
     timeout-minutes: 15
     # Две выкатки одного сервиса подряд не должны откатывать друг друга.
     concurrency:
-      group: gated-deploy-${{ inputs.service_id }}-${{ inputs.environment }}
+      group: gated-deploy-${{ inputs.service_id }}
       cancel-in-progress: false
     outputs:
       previous: ${{ steps.deploy.outputs.previous }}
@@ -51,7 +48,7 @@ jobs:
           PAAS_ORGANIZATION_ID: ${{ inputs.organization_id }}
         run: |
           go run ./cmd/gated-deploy deploy \
-            -service "${{ inputs.service_id }}" -environment "${{ inputs.environment }}" \
+            -service "${{ inputs.service_id }}" \
             -build "${{ inputs.build_id }}" -revision "${{ inputs.revision }}" >> "$GITHUB_OUTPUT"
 
   e2e:
@@ -83,7 +80,7 @@ jobs:
           PAAS_ORGANIZATION_ID: ${{ inputs.organization_id }}
         run: |
           go run ./cmd/gated-deploy rollback \
-            -service "${{ inputs.service_id }}" -environment "${{ inputs.environment }}" \
+            -service "${{ inputs.service_id }}" \
             -version "${{ needs.deploy.outputs.previous }}"
       - run: |
           echo "::error::Сквозные проверки после выкатки красные — сервис возвращён на прежнюю версию"
