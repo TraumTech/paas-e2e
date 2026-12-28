@@ -2,12 +2,11 @@
 # Реквизиты кластерного прогона — то, что прогон не может породить сам, потому
 # что они нужны ему для старта: доступ участника-песочницы, личность CI в
 # облаке, корневой сертификат и токены кластера (они привязаны к кластеру
-# платформы — перевыпускать нельзя), токен реестра и установка GitHub App (у
-# GitHub нет API для них).
+# платформы — перевыпускать нельзя), установка GitHub App (у GitHub нет API
+# для неё).
 #
-# Всё остальное — продукт, подключение хостинга кода, креденшел реестра, адрес
-# и DNS, доменная зона — обеспечивает себе сам прогон; кластер платформы
-# заводит оператор.
+# Всё остальное — подключение хостинга кода, адрес и DNS, доменная зона —
+# обеспечивает себе сам прогон; кластер платформы заводит оператор.
 #
 # Идемпотентен: выпущенное однажды хранится в STATE_DIR и переиспользуется,
 # секреты перезаписываются теми же значениями. Истёкший токен песочницы
@@ -62,12 +61,12 @@ kratos() {
 mkdir -p "$STATE_DIR"; chmod 700 "$STATE_DIR"
 
 # ---------------------------------------------------------------------------
-log "1/5 доступ участника-песочницы ${SANDBOX_EMAIL}"
+log "1/4 доступ участника-песочницы ${SANDBOX_EMAIL}"
 
 SANDBOX_TOKEN=""; SANDBOX_SESSION=""
 if state_has sandbox.token; then
   SANDBOX_TOKEN="$(state_get sandbox.token)"
-  api GET /organizations/current >/dev/null 2>&1 || { note "сохранённый токен не принят — выпускаем заново"; SANDBOX_TOKEN=""; }
+  api GET /v2/services >/dev/null 2>&1 || { note "сохранённый токен не принят — выпускаем заново"; SANDBOX_TOKEN=""; }
 fi
 if [ -z "$SANDBOX_TOKEN" ]; then
   state_has sandbox.password || state_put sandbox.password "$(openssl rand -base64 24)"
@@ -93,13 +92,13 @@ fi
 secret PAAS_SANDBOX_API_TOKEN "$SANDBOX_TOKEN"
 
 # ---------------------------------------------------------------------------
-log "2/5 установка GitHub App в аккаунт песочницы"
+log "2/4 установка GitHub App в аккаунт песочницы"
 
 if [ -n "${E2E_GITHUB_INSTALLATION_ID:-}" ]; then
   state_put github.installation "$E2E_GITHUB_INSTALLATION_ID"
 fi
 if ! state_has github.installation; then
-  state="$(api POST /organizations/current/scm-connections/install-intent | python3 -c 'import json,sys,urllib.parse as u; print(u.parse_qs(u.urlparse(json.load(sys.stdin)["install_url"]).query)["state"][0])')"
+  state="$(api POST /v2/scm-connections/install-intent | python3 -c 'import json,sys,urllib.parse as u; print(u.parse_qs(u.urlparse(json.load(sys.stdin)["install_url"]).query)["state"][0])')"
   cat >&2 <<MSG
 
   Приложение платформы должно быть публичным (настройки GitHub App → Advanced
@@ -122,29 +121,7 @@ fi
 secret E2E_GITHUB_INSTALLATION_ID "$(state_get github.installation)"
 
 # ---------------------------------------------------------------------------
-log "3/5 токен реестра ghcr.io"
-
-if [ -n "${E2E_GHCR_TOKEN:-}" ]; then
-  state_put ghcr.user "${E2E_GHCR_USER:?логин владельца токена — E2E_GHCR_USER}"
-  state_put ghcr.token "$E2E_GHCR_TOKEN"
-fi
-if ! state_has ghcr.token; then
-  cat >&2 <<MSG
-
-  Нужен classic PAT владельца аккаунта песочницы с правом read:packages, без
-  срока: github.com/settings/tokens/new?scopes=read:packages
-  API для выпуска токенов у GitHub нет.
-
-MSG
-  printf '  логин GitHub владельца токена: ' >&2; read -r user
-  printf '  токен (ввод скрыт): ' >&2; read -rs token; echo >&2
-  state_put ghcr.user "$user"; state_put ghcr.token "$token"
-fi
-secret E2E_GHCR_USER "$(state_get ghcr.user)"
-secret E2E_GHCR_TOKEN "$(state_get ghcr.token)"
-
-# ---------------------------------------------------------------------------
-log "4/5 сервисный аккаунт ${SA_NAME}: личность CI в облаке"
+log "3/4 сервисный аккаунт ${SA_NAME}: личность CI в облаке"
 
 FOLDER_ID="$(yc config get folder-id)"
 sa_id="$(yc iam service-account get --name "$SA_NAME" --format json 2>/dev/null | jget 'd["id"]' || true)"
@@ -185,7 +162,7 @@ secret YC_S3_ACCESS_KEY "$(state_get s3.access)"
 secret YC_S3_SECRET_KEY "$(state_get s3.secret)"
 
 # ---------------------------------------------------------------------------
-log "5/5 корневой сертификат и токены кластера прогона"
+log "4/4 корневой сертификат и токены кластера прогона"
 
 if ! state_has ca.crt; then
   # ECDSA P-256 — то же, чем подписывает себя k3s по умолчанию.

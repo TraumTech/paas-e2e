@@ -32,26 +32,10 @@ func (t *Timestamp) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-type Organization struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-type Product struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Stage string `json:"stage"`
-}
-
-type ProductList struct {
-	Products []Product `json:"products"`
-}
-
 type Service struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	RepoURL   string    `json:"repo_url"`
-	Product   Product   `json:"product"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -192,15 +176,6 @@ type ScmConnectionList struct {
 
 type InstallIntent struct {
 	InstallURL string `json:"install_url"`
-}
-
-type RegistryCredential struct {
-	Server   string `json:"server"`
-	Username string `json:"username"`
-}
-
-type RegistryCredentialList struct {
-	Credentials []RegistryCredential `json:"credentials"`
 }
 
 type DomainZone struct {

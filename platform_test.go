@@ -31,45 +31,18 @@ func TestPublicEntrypointsAnswer(t *testing.T) {
 	}
 }
 
-// Данные организации закрыты: запрос без предъявленного доступа не проходит.
+// Данные владельца закрыты: запрос без предъявленного доступа не проходит.
 // Регрессия здесь — это открытые наружу данные, а не просто сломанный сценарий.
 func TestRequestWithoutTokenRefused(t *testing.T) {
-	address := platform.Config().APIURL + "/organizations/current"
+	address := platform.Config().APIURL + "/v2/services"
 
 	status, err := platform.StatusOf(testContext(t), address, false)
 	if err != nil {
 		fail(t, "запрос без токена", err)
 	}
 	if status != http.StatusUnauthorized {
-		t.Fatalf("запрос без токена вернул %d, ожидался 401 — доступ к данным организации не закрыт", status)
+		t.Fatalf("запрос без токена вернул %d, ожидался 401 — доступ к данным владельца не закрыт", status)
 	}
-}
-
-func TestOrganizationVisible(t *testing.T) {
-	var org Organization
-	if err := platform.Get(testContext(t), "/v2/organizations/current", &org); err != nil {
-		fail(t, "организация владельца токена", err)
-	}
-	if org.ID == "" || org.Name == "" {
-		t.Fatalf("организация пришла неполной: %+v", org)
-	}
-	t.Logf("организация: %s (%s)", org.Name, org.ID)
-}
-
-func TestProductsListed(t *testing.T) {
-	var list ProductList
-	if err := platform.Get(testContext(t), "/organizations/current/products", &list); err != nil {
-		fail(t, "перечень продуктов", err)
-	}
-	if len(list.Products) == 0 {
-		t.Fatal("у организации не оказалось ни одного продукта")
-	}
-	for _, product := range list.Products {
-		if product.ID == "" || product.Name == "" || product.Stage == "" {
-			t.Errorf("продукт пришёл неполным: %+v", product)
-		}
-	}
-	t.Logf("продуктов: %d", len(list.Products))
 }
 
 func TestServicesListed(t *testing.T) {
@@ -190,11 +163,11 @@ func candidateOf(protocol Protocol) any {
 func listServices(t *testing.T) []Service {
 	t.Helper()
 	var services []Service
-	if err := platform.Get(testContext(t), "/services", &services); err != nil {
+	if err := platform.Get(testContext(t), "/v2/services", &services); err != nil {
 		fail(t, "перечень сервисов", err)
 	}
 	if len(services) == 0 {
-		t.Fatal("у организации не оказалось ни одного сервиса")
+		t.Fatal("у владельца не оказалось ни одного сервиса")
 	}
 	return services
 }

@@ -17,10 +17,6 @@ on:
         description: 'full — весь набор; gate — только сценарии самой платформы'
         type: string
         default: full
-      organization_id:
-        description: 'организация, от имени которой ходят проверки (X-Organization-Id)'
-        type: string
-        default: ''
     secrets:
       PAAS_API_TOKEN:
         required: true
@@ -51,7 +47,7 @@ jobs:
         id: suite
         run: |
           if [ "${{ inputs.suite }}" = gate ]; then
-            echo 'run=^Test(PublicEntrypointsAnswer|RequestWithoutTokenRefused|OrganizationVisible|ProductsListed|ServicesListed|ServiceVersionsReadable|PublishedProtocolsCompatibleWithThemselves)$' >> "$GITHUB_OUTPUT"
+            echo 'run=^Test(PublicEntrypointsAnswer|RequestWithoutTokenRefused|ServicesListed|ServiceVersionsReadable|PublishedProtocolsCompatibleWithThemselves)$' >> "$GITHUB_OUTPUT"
           else
             echo 'run=.' >> "$GITHUB_OUTPUT"
           fi
@@ -59,5 +55,4 @@ jobs:
       - name: Сквозные проверки платформы
         env:
           PAAS_API_TOKEN: ${{ secrets.PAAS_API_TOKEN }}
-          PAAS_ORGANIZATION_ID: ${{ inputs.organization_id || vars.PAAS_E2E_ORGANIZATION_ID }}
         run: go test -v -timeout 12m -run '${{ steps.suite.outputs.run }}' ./...

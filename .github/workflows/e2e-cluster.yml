@@ -23,14 +23,12 @@ jobs:
     timeout-minutes: 40
     env:
       # Реквизиты — то, что прогон не может породить сам (README, «Реквизиты»).
-      # Всё остальное — адрес, DNS, продукт, зона — прогон обеспечивает себе
-      # сам, каждый раз; кластер платформы заводит оператор.
+      # Всё остальное — адрес, DNS, зона — прогон обеспечивает себе сам,
+      # каждый раз; кластер платформы заводит оператор.
       E2E_CA_CRT: ${{ secrets.E2E_CA_CRT }}
       E2E_CA_KEY: ${{ secrets.E2E_CA_KEY }}
       E2E_PLATFORM_TOKEN: ${{ secrets.E2E_PLATFORM_TOKEN }}
       E2E_ADMIN_TOKEN: ${{ secrets.E2E_ADMIN_TOKEN }}
-      E2E_GHCR_USER: ${{ secrets.E2E_GHCR_USER }}
-      E2E_GHCR_TOKEN: ${{ secrets.E2E_GHCR_TOKEN }}
       E2E_GITHUB_INSTALLATION_ID: ${{ secrets.E2E_GITHUB_INSTALLATION_ID }}
       PAAS_API_TOKEN: ${{ secrets.PAAS_SANDBOX_API_TOKEN }}
       E2E_CLUSTER_NAME: ${{ vars.E2E_CLUSTER_NAME || 'paas-e2e' }}

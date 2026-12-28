@@ -54,24 +54,9 @@ func preconditions() []precondition {
 	host := clusterHost()
 
 	return []precondition{
-		{"продукт для одноразовых сервисов", func() (string, error) {
-			// Без продукта сервис не создаётся, а у свежей организации продуктов нет.
-			var list ProductList
-			if err := platform.Get(background(), "/organizations/current/products", &list); err != nil {
-				return "", err
-			}
-			if len(list.Products) > 0 {
-				return "есть: " + list.Products[0].Name, nil
-			}
-			if err := platform.Post(background(), "/organizations/current/products", map[string]string{"name": "e2e"}, nil); err != nil {
-				return "", err
-			}
-			return "заведён e2e", nil
-		}},
-
 		{"подключение хостинга кода", func() (string, error) {
 			var list ScmConnectionList
-			if err := platform.Get(background(), "/organizations/current/scm-connections", &list); err != nil {
+			if err := platform.Get(background(), "/v2/scm-connections", &list); err != nil {
 				return "", err
 			}
 			if len(list.Connections) > 0 {
@@ -85,7 +70,7 @@ func preconditions() []precondition {
 				return "", errors.New("подключения нет и не задан E2E_GITHUB_INSTALLATION_ID: установите GitHub App платформы в аккаунт песочницы и положите id установки в секрет")
 			}
 			var intent InstallIntent
-			if err := platform.Post(background(), "/organizations/current/scm-connections/install-intent", nil, &intent); err != nil {
+			if err := platform.Post(background(), "/v2/scm-connections/install-intent", nil, &intent); err != nil {
 				return "", err
 			}
 			u, err := url.Parse(intent.InstallURL)
@@ -94,38 +79,15 @@ func preconditions() []precondition {
 			}
 			var c ScmConnection
 			body := map[string]string{"installation_id": installation, "state": u.Query().Get("state")}
-			if err := platform.Post(background(), "/organizations/current/scm-connections", body, &c); err != nil {
+			if err := platform.Post(background(), "/v2/scm-connections", body, &c); err != nil {
 				return "", err
 			}
 			return "завершено: " + c.AccountType + " " + c.AccountLogin, nil
 		}},
 
-		{"креденшел реестра ghcr.io", func() (string, error) {
-			// Кластер тянет приватный образ заготовки: без креденшела выкатка
-			// зависнет на pull. Заданный реквизит кладём каждый раз — замена штатна.
-			user, token := os.Getenv("E2E_GHCR_USER"), os.Getenv("E2E_GHCR_TOKEN")
-			if token != "" {
-				body := map[string]string{"username": user, "token": token}
-				if err := platform.Put(background(), "/organizations/current/registry-credentials/ghcr.io", body, nil); err != nil {
-					return "", err
-				}
-				return "записан для " + user, nil
-			}
-			var list RegistryCredentialList
-			if err := platform.Get(background(), "/organizations/current/registry-credentials", &list); err != nil {
-				return "", err
-			}
-			for _, c := range list.Credentials {
-				if c.Server == "ghcr.io" {
-					return "есть: " + c.Username, nil
-				}
-			}
-			return "", errors.New("креденшела ghcr.io нет и не заданы E2E_GHCR_USER/E2E_GHCR_TOKEN")
-		}},
-
 		{"кластер прогона " + clusterName, func() (string, error) {
 			// Кластеры платформы заводит оператор (paas-workloads add-cluster),
-			// организация размещается в старейшем из них автоматически.
+			// владелец размещается в старейшем из них автоматически.
 			if c := findCluster(clusterName); c != nil {
 				return "есть (" + age(c.LastContactAt.Time) + ")", nil
 			}
@@ -134,7 +96,7 @@ func preconditions() []precondition {
 
 		{"доменная зона " + zoneSlug + " с базовым хостом " + host, func() (string, error) {
 			var list DomainZoneList
-			if err := platform.Get(background(), "/v2/organizations/current/domain-zones", &list); err != nil {
+			if err := platform.Get(background(), "/v2/domain-zones", &list); err != nil {
 				return "", err
 			}
 			var zone *DomainZone
@@ -145,7 +107,7 @@ func preconditions() []precondition {
 			}
 			if zone == nil {
 				body := map[string]string{"slug": zoneSlug, "name": "Кластер прогона"}
-				if err := platform.Post(background(), "/v2/organizations/current/domain-zones", body, nil); err != nil {
+				if err := platform.Post(background(), "/v2/domain-zones", body, nil); err != nil {
 					return "", err
 				}
 				zone = &DomainZone{Slug: zoneSlug}
@@ -153,7 +115,7 @@ func preconditions() []precondition {
 			if zone.BaseHost == host {
 				return "есть", nil
 			}
-			path := "/v2/organizations/current/domain-zones/" + url.PathEscape(zoneSlug) + "/host"
+			path := "/v2/domain-zones/" + url.PathEscape(zoneSlug) + "/host"
 			if err := platform.Put(background(), path, map[string]string{"base_host": host}, nil); err != nil {
 				return "", err
 			}
@@ -164,7 +126,7 @@ func preconditions() []precondition {
 
 func findCluster(name string) *Cluster {
 	var list ClusterList
-	if err := platform.Get(background(), "/v2/organizations/current/clusters", &list); err != nil {
+	if err := platform.Get(background(), "/v2/clusters", &list); err != nil {
 		return nil
 	}
 	for i := range list.Clusters {

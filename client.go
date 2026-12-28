@@ -36,30 +36,27 @@ const (
 //
 // Бэкенд принимает только JWT (IAP-04): токен платформы `paas_uat_<id>.<секрет>`
 // меняется на короткий JWT у сервера авторизации (client_credentials), как это
-// делает CLI. Организация вызова выбирается заголовком X-Organization-Id
-// (TRA-506); без него платформа отвечает от имени личной организации.
+// делает CLI. Владелец вызова определяется по пользователю токена.
 type Config struct {
-	APIURL         string
-	WebURL         string
-	AuthURL        string
-	OAuthURL       string
-	Token          string
-	AccessToken    string
-	SessionToken   string
-	OrganizationID string
-	Timeout        time.Duration
+	APIURL       string
+	WebURL       string
+	AuthURL      string
+	OAuthURL     string
+	Token        string
+	AccessToken  string
+	SessionToken string
+	Timeout      time.Duration
 }
 
 func ConfigFromEnv() (Config, error) {
 	cfg := Config{
-		APIURL:         envOr("PAAS_API_URL", defaultAPIURL),
-		WebURL:         envOr("PAAS_WEB_URL", defaultWebURL),
-		AuthURL:        envOr("PAAS_AUTH_URL", defaultAuthURL),
-		OAuthURL:       envOr("PAAS_OAUTH_URL", defaultOAuthURL),
-		Token:          os.Getenv("PAAS_API_TOKEN"),
-		SessionToken:   os.Getenv("PAAS_SESSION_TOKEN"),
-		OrganizationID: os.Getenv("PAAS_ORGANIZATION_ID"),
-		Timeout:        defaultTimeout,
+		APIURL:       envOr("PAAS_API_URL", defaultAPIURL),
+		WebURL:       envOr("PAAS_WEB_URL", defaultWebURL),
+		AuthURL:      envOr("PAAS_AUTH_URL", defaultAuthURL),
+		OAuthURL:     envOr("PAAS_OAUTH_URL", defaultOAuthURL),
+		Token:        os.Getenv("PAAS_API_TOKEN"),
+		SessionToken: os.Getenv("PAAS_SESSION_TOKEN"),
+		Timeout:      defaultTimeout,
 	}
 	if cfg.Token == "" && cfg.SessionToken == "" {
 		if err := cfg.loadCLILogin(); err != nil {
@@ -112,7 +109,7 @@ func (cfg *Config) loadCLILogin() error {
 	switch credential.Kind {
 	case "oidc", "machine":
 		if !credential.ExpiresAt.IsZero() && time.Now().After(credential.ExpiresAt) {
-			return fmt.Errorf("вход paas-cli в %s истёк — продлите его любой командой CLI (например, `paas-cli organizations current`)", path)
+			return fmt.Errorf("вход paas-cli в %s истёк — продлите его любой командой CLI (например, `paas-cli auth whoami`)", path)
 		}
 		cfg.AccessToken = credential.Token
 	case "personal_token":
@@ -259,7 +256,7 @@ func (c *Client) Put(ctx context.Context, path string, body, out any) error {
 }
 
 // Delete удаляет ресурс API от имени владельца токена. Нужен только
-// разрушающим сценариям организации-песочницы.
+// разрушающим сценариям песочницы.
 func (c *Client) Delete(ctx context.Context, path string) error {
 	return c.do(ctx, http.MethodDelete, c.cfg.APIURL+path, true, nil, nil)
 }
@@ -327,9 +324,6 @@ func (c *Client) request(ctx context.Context, method, rawURL string, auth bool, 
 	req.Header.Set("Accept", "application/json")
 	if !auth {
 		return req, nil
-	}
-	if c.cfg.OrganizationID != "" {
-		req.Header.Set("X-Organization-Id", c.cfg.OrganizationID)
 	}
 	switch {
 	case c.cfg.Token != "":

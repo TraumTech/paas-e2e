@@ -16,9 +16,6 @@ on:
         description: 'ревизия коммита сборки — тег образа'
         type: string
         required: true
-      organization_id:
-        type: string
-        default: ''
     secrets:
       PAAS_API_TOKEN:
         required: true
@@ -45,7 +42,6 @@ jobs:
         id: deploy
         env:
           PAAS_API_TOKEN: ${{ secrets.PAAS_API_TOKEN }}
-          PAAS_ORGANIZATION_ID: ${{ inputs.organization_id }}
         run: |
           go run ./cmd/gated-deploy deploy \
             -service "${{ inputs.service_id }}" \
@@ -56,7 +52,6 @@ jobs:
     uses: TraumTech/paas-e2e/.github/workflows/e2e.yml@main
     with:
       suite: gate
-      organization_id: ${{ inputs.organization_id }}
     secrets:
       PAAS_API_TOKEN: ${{ secrets.PAAS_API_TOKEN }}
 
@@ -77,7 +72,6 @@ jobs:
       - name: Вернуть версию, работавшую до выкатки
         env:
           PAAS_API_TOKEN: ${{ secrets.PAAS_API_TOKEN }}
-          PAAS_ORGANIZATION_ID: ${{ inputs.organization_id }}
         run: |
           go run ./cmd/gated-deploy rollback \
             -service "${{ inputs.service_id }}" \

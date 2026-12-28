@@ -99,7 +99,7 @@ func TestPlatformStillHoldsClusterConnection(t *testing.T) {
 	name := envOr("E2E_CLUSTER_NAME", "paas-e2e")
 
 	var list ClusterList
-	if err := platform.Get(testContext(t), "/v2/organizations/current/clusters", &list); err != nil {
+	if err := platform.Get(testContext(t), "/v2/clusters", &list); err != nil {
 		fail(t, "перечень кластеров", err)
 	}
 	for _, cluster := range list.Clusters {

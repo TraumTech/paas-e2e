@@ -75,7 +75,7 @@ func TestDeployedWorkloadsHealthy(t *testing.T) {
 // мы проверяем достижимость входа, а не поведение чужого сервиса.
 func TestDeclaredHostsReachable(t *testing.T) {
 	var routes RouteList
-	if err := platform.Get(testContext(t), "/v2/organizations/current/service-routes", &routes); err != nil {
+	if err := platform.Get(testContext(t), "/v2/service-routes", &routes); err != nil {
 		fail(t, "маршруты сервисов", err)
 	}
 
@@ -103,7 +103,7 @@ func TestDeclaredHostsReachable(t *testing.T) {
 func listClusters(t *testing.T) []Cluster {
 	t.Helper()
 	var list ClusterList
-	if err := platform.Get(testContext(t), "/v2/organizations/current/clusters", &list); err != nil {
+	if err := platform.Get(testContext(t), "/v2/clusters", &list); err != nil {
 		fail(t, "перечень кластеров", err)
 	}
 	if len(list.Clusters) == 0 {
