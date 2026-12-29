@@ -29,15 +29,17 @@ var (
 // проходят проверку, но падают глубже.
 func rules() []rule {
 	return []rule{
-		{APIGroups: []string{""}, Resources: []string{"namespaces"}, Verbs: []string{"get", "list", "create", "delete"}},
+		{APIGroups: []string{""}, Resources: []string{"namespaces"}, Verbs: []string{"get", "list", "create", "patch", "delete"}},
 		{APIGroups: []string{"apps"}, Resources: []string{"deployments"}, Verbs: manage},
 		{APIGroups: []string{""}, Resources: []string{"services", "secrets", "configmaps", "serviceaccounts"}, Verbs: manage},
 		{APIGroups: []string{"networking.k8s.io"}, Resources: []string{"ingresses"}, Verbs: manage},
 		{APIGroups: []string{"gateway.networking.k8s.io"}, Resources: []string{"listenersets", "httproutes"}, Verbs: manage},
 		{APIGroups: []string{"cert-manager.io"}, Resources: []string{"certificates"}, Verbs: manage},
 		{APIGroups: []string{""}, Resources: []string{"pods", "events"}, Verbs: readOnly},
+		{APIGroups: []string{""}, Resources: []string{"persistentvolumeclaims"}, Verbs: readOnly},
 		{APIGroups: []string{""}, Resources: []string{"pods/log"}, Verbs: []string{"get"}},
 		{APIGroups: []string{"postgresql.cnpg.io"}, Resources: []string{"clusters", "databases", "scheduledbackups"}, Verbs: manage},
+		{APIGroups: []string{"seaweed.seaweedfs.com"}, Resources: []string{"seaweeds"}, Verbs: readOnly},
 		{APIGroups: []string{"networking.k8s.io"}, Resources: []string{"networkpolicies"}, Verbs: manage},
 	}
 }
