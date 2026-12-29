@@ -50,8 +50,6 @@ func ensurePreconditions(t *testing.T) {
 
 func preconditions() []precondition {
 	clusterName := envOr("E2E_CLUSTER_NAME", "paas-e2e")
-	zoneSlug := envOr("E2E_ZONE_SLUG", "e2e")
-	host := clusterHost()
 
 	return []precondition{
 		{"подключение хостинга кода", func() (string, error) {
@@ -92,34 +90,6 @@ func preconditions() []precondition {
 				return "есть (" + age(c.LastContactAt.Time) + ")", nil
 			}
 			return "", fmt.Errorf("кластера %s нет среди кластеров платформы: его заводит оператор командой paas-workloads add-cluster", clusterName)
-		}},
-
-		{"доменная зона " + zoneSlug + " с базовым хостом " + host, func() (string, error) {
-			var list DomainZoneList
-			if err := platform.Get(background(), "/v2/domain-zones", &list); err != nil {
-				return "", err
-			}
-			var zone *DomainZone
-			for i := range list.Zones {
-				if list.Zones[i].Slug == zoneSlug {
-					zone = &list.Zones[i]
-				}
-			}
-			if zone == nil {
-				body := map[string]string{"slug": zoneSlug, "name": "Кластер прогона"}
-				if err := platform.Post(background(), "/v2/domain-zones", body, nil); err != nil {
-					return "", err
-				}
-				zone = &DomainZone{Slug: zoneSlug}
-			}
-			if zone.BaseHost == host {
-				return "есть", nil
-			}
-			path := "/v2/domain-zones/" + url.PathEscape(zoneSlug) + "/host"
-			if err := platform.Put(background(), path, map[string]string{"base_host": host}, nil); err != nil {
-				return "", err
-			}
-			return "задана", nil
 		}},
 	}
 }

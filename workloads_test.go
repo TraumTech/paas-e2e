@@ -70,33 +70,35 @@ func TestDeployedWorkloadsHealthy(t *testing.T) {
 	}
 }
 
-// Домены, которые платформа сгенерировала выкаткой, должны отвечать снаружи:
-// так проверяются DNS, сертификат и маршрут до процесса. Любой ответ годится —
-// мы проверяем достижимость входа, а не поведение чужого сервиса.
-func TestDeclaredHostsReachable(t *testing.T) {
-	var routes RouteList
-	if err := platform.Get(testContext(t), "/v2/service-routes", &routes); err != nil {
-		fail(t, "маршруты сервисов", err)
-	}
-
+// Временные адреса, которые платформа выдала выкатке, должны отвечать
+// снаружи: так проверяются DNS, сертификат и маршрут до процесса. Любой ответ
+// годится — мы проверяем достижимость входа, а не поведение чужого сервиса.
+func TestTemporaryHostsReachable(t *testing.T) {
 	seen := map[string]bool{}
-	for _, route := range routes.Declared {
-		if route.Host == "" || seen[route.Host] {
+	for _, service := range listServices(t) {
+		var status WorkloadStatus
+		if err := platform.Get(testContext(t), "/services/"+service.ID+"/status", &status); err != nil {
+			fail(t, "состояние сервиса "+service.Name, err)
 			continue
 		}
-		seen[route.Host] = true
-
-		t.Run(route.Host, func(t *testing.T) {
-			status, err := platform.StatusOf(testContext(t), "https://"+route.Host+"/", false)
-			if err != nil {
-				fail(t, "хост "+route.Host, err)
+		for _, address := range status.Addresses {
+			if !address.Temporary || address.Host == "" || seen[address.Host] {
+				continue
 			}
-			t.Logf("сервис %s, ответ %d", route.ServiceName, status)
-		})
+			seen[address.Host] = true
+
+			t.Run(address.Host, func(t *testing.T) {
+				code, err := platform.StatusOf(testContext(t), "https://"+address.Host+"/", false)
+				if err != nil {
+					fail(t, "хост "+address.Host, err)
+				}
+				t.Logf("сервис %s, ответ %d", service.Name, code)
+			})
+		}
 	}
 
 	if len(seen) == 0 {
-		t.Skip("ни одного объявленного хоста")
+		t.Skip("ни одного временного адреса")
 	}
 }
 

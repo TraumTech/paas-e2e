@@ -109,28 +109,15 @@ type Process struct {
 	Pods            []Pod  `json:"pods"`
 }
 
+type WorkloadAddress struct {
+	Host      string `json:"host"`
+	Temporary bool   `json:"temporary"`
+}
+
 type WorkloadStatus struct {
-	Deployed  bool      `json:"deployed"`
-	Processes []Process `json:"processes"`
-}
-
-type ServiceRoute struct {
-	ZoneSlug    string `json:"zone_slug"`
-	Prefix      string `json:"prefix"`
-	ServiceName string `json:"service_name"`
-}
-
-type DeclaredRoute struct {
-	ZoneSlug    string `json:"zone_slug"`
-	Host        string `json:"host"`
-	Prefix      string `json:"prefix"`
-	ServiceName string `json:"service_name"`
-	ProcessName string `json:"process_name"`
-}
-
-type RouteList struct {
-	Routes   []ServiceRoute  `json:"routes"`
-	Declared []DeclaredRoute `json:"declared"`
+	Deployed  bool              `json:"deployed"`
+	Processes []Process         `json:"processes"`
+	Addresses []WorkloadAddress `json:"addresses"`
 }
 
 type ConsumerCompatibility struct {
@@ -176,14 +163,4 @@ type ScmConnectionList struct {
 
 type InstallIntent struct {
 	InstallURL string `json:"install_url"`
-}
-
-type DomainZone struct {
-	Slug     string `json:"slug"`
-	Name     string `json:"name"`
-	BaseHost string `json:"base_host"`
-}
-
-type DomainZoneList struct {
-	Zones []DomainZone `json:"zones"`
 }
