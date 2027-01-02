@@ -78,19 +78,12 @@ func TestFullDeliveryPath(t *testing.T) {
 		if err := platform.Get(testContext(t), statusPath, &status); err != nil {
 			return false, err
 		}
-		if !status.Deployed || len(status.Processes) == 0 {
+		if !status.Deployed || status.ReadyReplicas < 1 {
 			return false, nil
-		}
-		for _, process := range status.Processes {
-			if process.ReadyReplicas < 1 {
-				return false, nil
-			}
 		}
 		return true, nil
 	})
-	for _, process := range status.Processes {
-		t.Logf("процесс %s: образ %s, готово %d из %d", process.Name, process.Image, process.ReadyReplicas, process.DesiredReplicas)
-	}
+	t.Logf("сервис: образ %s, готово %d из %d", status.Image, status.ReadyReplicas, status.DesiredReplicas)
 
 	// Выкатка сборки заводит версию сама (DEP-19) — это след, по которому
 	// неразрушающий набор судит о линии доставки.

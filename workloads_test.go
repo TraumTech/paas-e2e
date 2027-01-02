@@ -41,27 +41,25 @@ func TestDeployedWorkloadsHealthy(t *testing.T) {
 		deployed++
 
 		t.Run(service.Name, func(t *testing.T) {
-			for _, process := range status.Processes {
-				if process.ReadyReplicas < 1 {
-					t.Errorf("процесс %s: готовых реплик %d из %d желаемых",
-						process.Name, process.ReadyReplicas, process.DesiredReplicas)
-				}
-				// Завершённые экземпляры — след вытеснений с прерываемых узлов,
-				// платформа отдаёт их вместе с живыми; здоровье определяют живые.
-				finished := 0
-				for _, pod := range process.Pods {
-					if pod.Phase == "Succeeded" || pod.Phase == "Failed" {
-						finished++
-						continue
-					}
-					if !pod.Ready {
-						t.Errorf("процесс %s, экземпляр %s: не готов (%s, %s %s)",
-							process.Name, pod.Name, pod.Phase, pod.Reason, pod.Message)
-					}
-				}
-				t.Logf("процесс %s: готово %d из %d, завершённых экземпляров %d",
-					process.Name, process.ReadyReplicas, process.DesiredReplicas, finished)
+			if status.ReadyReplicas < 1 {
+				t.Errorf("сервис %s: готовых реплик %d из %d желаемых",
+					service.Name, status.ReadyReplicas, status.DesiredReplicas)
 			}
+			// Завершённые экземпляры — след вытеснений с прерываемых узлов,
+			// платформа отдаёт их вместе с живыми; здоровье определяют живые.
+			finished := 0
+			for _, pod := range status.Pods {
+				if pod.Phase == "Succeeded" || pod.Phase == "Failed" {
+					finished++
+					continue
+				}
+				if !pod.Ready {
+					t.Errorf("сервис %s, экземпляр %s: не готов (%s, %s %s)",
+						service.Name, pod.Name, pod.Phase, pod.Reason, pod.Message)
+				}
+			}
+			t.Logf("сервис %s: готово %d из %d, завершённых экземпляров %d",
+				service.Name, status.ReadyReplicas, status.DesiredReplicas, finished)
 		})
 	}
 

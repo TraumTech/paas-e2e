@@ -101,23 +101,18 @@ type Pod struct {
 	Message  string `json:"message"`
 }
 
-type Process struct {
-	Name            string `json:"name"`
-	Image           string `json:"image"`
-	DesiredReplicas int64  `json:"desired_replicas"`
-	ReadyReplicas   int64  `json:"ready_replicas"`
-	Pods            []Pod  `json:"pods"`
-}
-
 type WorkloadAddress struct {
 	Host      string `json:"host"`
 	Temporary bool   `json:"temporary"`
 }
 
 type WorkloadStatus struct {
-	Deployed  bool              `json:"deployed"`
-	Processes []Process         `json:"processes"`
-	Addresses []WorkloadAddress `json:"addresses"`
+	Deployed        bool              `json:"deployed"`
+	Image           string            `json:"image"`
+	DesiredReplicas int64             `json:"desired_replicas"`
+	ReadyReplicas   int64             `json:"ready_replicas"`
+	Pods            []Pod             `json:"pods"`
+	Addresses       []WorkloadAddress `json:"addresses"`
 }
 
 type ConsumerCompatibility struct {

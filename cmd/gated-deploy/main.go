@@ -93,10 +93,10 @@ func (d deployer) runningVersion() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !status.Deployed || len(status.Processes) == 0 {
+	if !status.Deployed || status.Image == "" {
 		return "", nil
 	}
-	image := status.Processes[0].Image
+	image := status.Image
 	revision := image[strings.LastIndex(image, ":")+1:]
 
 	var found *e2e.Version
@@ -162,26 +162,24 @@ func (d deployer) waitReady(revision string) error {
 }
 
 func isReady(status e2e.WorkloadStatus, revision string) (bool, string) {
-	if !status.Deployed || len(status.Processes) == 0 {
+	if !status.Deployed {
 		return false, "сервис не выкачен"
 	}
-	for _, p := range status.Processes {
-		if revision != "" && !strings.HasSuffix(p.Image, ":"+revision) {
-			return false, fmt.Sprintf("процесс %s ещё на образе %s", p.Name, p.Image)
+	if revision != "" && !strings.HasSuffix(status.Image, ":"+revision) {
+		return false, fmt.Sprintf("сервис ещё на образе %s", status.Image)
+	}
+	running := 0
+	for _, pod := range status.Pods {
+		if pod.Phase == "Succeeded" || pod.Phase == "Failed" {
+			continue
 		}
-		running := 0
-		for _, pod := range p.Pods {
-			if pod.Phase == "Succeeded" || pod.Phase == "Failed" {
-				continue
-			}
-			running++
-			if !pod.Ready {
-				return false, fmt.Sprintf("процесс %s: экземпляр %s не готов %s", p.Name, pod.Name, pod.Reason)
-			}
+		running++
+		if !pod.Ready {
+			return false, fmt.Sprintf("экземпляр %s не готов %s", pod.Name, pod.Reason)
 		}
-		if p.DesiredReplicas < 1 || p.ReadyReplicas < p.DesiredReplicas || int64(running) != p.DesiredReplicas {
-			return false, fmt.Sprintf("процесс %s: готово %d из %d, экземпляров %d", p.Name, p.ReadyReplicas, p.DesiredReplicas, running)
-		}
+	}
+	if status.DesiredReplicas < 1 || status.ReadyReplicas < status.DesiredReplicas || int64(running) != status.DesiredReplicas {
+		return false, fmt.Sprintf("готово %d из %d, экземпляров %d", status.ReadyReplicas, status.DesiredReplicas, running)
 	}
 	return true, ""
 }
